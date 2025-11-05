@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Elijah’s Unit Size Advisor</title>
+<meta name="theme-color" content="#0c1014">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Unit Size Advisor">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230c1014'/%3E%3Ctext x='50%25' y='50%25' font-family='Arial,Helvetica,sans-serif' font-size='34' text-anchor='middle' dominant-baseline='middle' fill='%2300f7a7'%3EU%3C/text%3E%3C/svg%3E">
+<style>
+  :root{--bg:#0c1014;--card:#121721;--muted:#8da0b3;--text:#eef3f9;--accent:#00f7a7;--accent2:#42a5ff;--danger:#ff5d5d;--green:#00f7a7}
+  *{box-sizing:border-box} html,body{height:100%}
+  body{margin:0;background:linear-gradient(180deg,#0a0e13,#0c1014 30%,#0c1014);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Inter,Arial,sans-serif;padding:24px;display:flex;justify-content:center}
+  .wrap{width:100%;max-width:720px} header{text-align:center;margin-bottom:14px} h1{margin:0;font-size:1.3rem}
+  .sub{color:var(--muted);font-size:.9rem;margin-top:6px}
+  .tabs{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+  .tab{background:#0f141c;border:1px solid #223046;color:var(--text);padding:10px 12px;border-radius:10px;cursor:pointer;font-weight:700}
+  .tab.active{background:linear-gradient(135deg,var(--accent2),#5ed2ff);color:#071321;border:none}
+  .card{background:#121721;border:1px solid #1c2531;border-radius:16px;padding:18px;box-shadow:0 12px 40px rgba(0,0,0,.35);margin-bottom:14px}
+  label{display:block;font-size:.85rem;color:var(--muted);margin:8px 0 6px}
+  input,select{width:100%;background:#0f131b;color:var(--text);border:1px solid #222c3a;border-radius:12px;padding:14px 12px;font-size:1rem}
+  input:focus,select:focus{border-color:#2f3b4e;box-shadow:0 0 0 3px rgba(47,59,78,.35)}
+  .row{display:flex;gap:12px;flex-wrap:wrap}.col{flex:1 1 220px;min-width:0}
+  .actions{display:flex;gap:10px;margin-top:12px}
+  button{background:#111826;color:var(--text);border:1px solid #2a3240;border-radius:12px;padding:12px;font-size:1rem;cursor:pointer;flex:1}
+  button.primary{background:linear-gradient(135deg,var(--accent),#07d39a);color:#04291e;font-weight:800;border:none}
+  .results{margin-top:16px;border-top:1px dashed #283041;padding-top:14px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .metric{background:#0f131b;border:1px solid #222c3a;border-radius:12px;padding:14px}
+  .metric h3{margin:0 0 6px;font-size:.85rem;color:var(--muted)} .val{font-size:1.45rem;font-weight:900}
+  .good{color:var(--green)} .err{color:#ff5d5d;font-size:.9rem;min-height:1.25em;margin-top:6px}
+  .hint{font-size:.85rem;color:var(--muted);margin-top:8px}
+  .flash{animation:flashGlow .7s ease, bounce .6s ease}
+  @keyframes flashGlow{0%{box-shadow:0 0 0 rgba(0,0,0,0)}30%{box-shadow:0 0 0 6px rgba(0,247,167,.25)}100%{box-shadow:0 0 0 rgba(0,0,0,0)}}
+  @keyframes bounce{0%{transform:scale(1)}35%{transform:scale(1.06)}100%{transform:scale(1)}}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <h1>Elijah’s Unit Size Advisor</h1>
+    <div class="sub">Odds-aware sizing • Confidence tiers • Optional Kelly • Works offline</div>
+  </header>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="advisor">Advisor</div>
+    <div class="tab" data-tab="kelly">Kelly</div>
+  </div>
+
+  <section id="advisor" class="card">
+    <h2 style="margin:0 0 10px;font-size:1.05rem">Odds-Adjusted Advisor</h2>
+    <div class="row">
+      <div class="col"><label for="bankroll">Bankroll ($)</label><input id="bankroll" inputmode="decimal" placeholder="1700"></div>
+      <div class="col"><label for="basePct">Base Risk %</label><input id="basePct" inputmode="decimal" placeholder="1.5"><div class="hint">Typical: 0.5–2.0</div></div>
+    </div>
+    <div class="row">
+      <div class="col"><label for="odds">Odds (American)</label><input id="odds" inputmode="numeric" placeholder="+150 or -120"></div>
+      <div class="col"><label for="confidence">Confidence</label>
+        <select id="confidence">
+          <option value="0.75">Low (0.75×)</option>
+          <option value="1.00" selected>Medium (1.0×)</option>
+          <option value="1.50">High (1.5×)</option>
+          <option value="2.00">Very High (2.0×)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="primary" id="calcAdvisor">Calculate Unit Size</button>
+      <button id="clearAdvisor">Clear</button>
+    </div>
+
+    <div class="err" id="errAdvisor" role="alert" aria-live="polite"></div>
+
+    <div class="results">
+      <div class="metric"><h3>Recommended Stake</h3><div class="val good" id="stakeOut">$0.00</div></div>
+      <div class="metric"><h3>Base Unit (BR × %)</h3><div class="val" id="baseUnitOut">$0.00</div></div>
+      <div class="metric"><h3>Odds Adjustment</h3><div class="val" id="adjOut">–</div></div>
+      <div class="metric"><h3>Confidence Multiplier</h3><div class="val" id="confOut">1.00×</div></div>
+    </div>
+
+    <div class="actions" id="sendWrap" style="display:none;margin-top:8px">
+      <button class="primary" id="sendToOdds">→ Send to Elijah’s Odds Calculator</button>
+    </div>
+
+    <div class="hint">Model: <code>stake = BR × r × (1/√(1+b)) × confidence</code>, capped to 0.5×–2.0× your base unit.</div>
+  </section>
+
+  <section id="kelly" class="card" hidden>
+    <h2 style="margin:0 0 10px;font-size:1.05rem">Kelly Calculator (optional)</h2>
+    <div class="row">
+      <div class="col"><label for="kBankroll">Bankroll ($)</label><input id="kBankroll" inputmode="decimal" placeholder="1700"></div>
+      <div class="col"><label for="kOdds">Odds (American)</label><input id="kOdds" inputmode="numeric" placeholder="+150 or -120"></div>
+    </div>
+    <div class="row">
+      <div class="col"><label for="kWinPct">Estimated Win %</label><input id="kWinPct" inputmode="decimal" placeholder="55"></div>
+      <div class="col"><label for="kKellyPct">Kelly % (risk control)</label><input id="kKellyPct" inputmode="decimal" value="50"><div class="hint">Common: 25–50% Kelly</div></div>
+    </div>
+    <div class="actions">
+      <button class="primary" id="calcKelly">Calculate Kelly Stake</button>
+      <button id="clearKelly">Clear</button>
+    </div>
+    <div class="err" id="errKelly" role="alert" aria-live="polite"></div>
+    <div class="results">
+      <div class="metric"><h3>Kelly Fraction</h3><div class="val" id="kellyFrac">0.00%</div></div>
+      <div class="metric"><h3>Recommended Stake</h3><div class="val good" id="kellyStake">$0.00</div></div>
+      <div class="metric"><h3>Edge Check</h3><div class="val" id="kellyEdge">–</div></div>
+      <div class="metric"><h3>Decimal Payout</h3><div class="val" id="kellyDec">1.00×</div></div>
+    </div>
+  </section>
+
+  <div class="actions"><button id="resetAll" style="border-style:dashed">Reset All</button></div>
+  <footer style="text-align:center;color:#8da0b3;font-size:.8rem">Works offline • Add to Home Screen</footer>
+</main>
+
+<script>
+  // PWA manifest (data URL)
+  (function(){const manifest={name:"Elijah’s Unit Size Advisor",short_name:"Unit Advisor",start_url:".",display:"standalone",background_color:"#0c1014",theme_color:"#0c1014",icons:[{src:"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='96' fill='%230c1014'/%3E%3Ctext x='50%25' y='50%25' font-family='Arial,Helvetica,sans-serif' font-size='320' text-anchor='middle' dominant-baseline='middle' fill='%2300f7a7'%3EU%3C/text%3E%3C/svg%3E",sizes:"512x512",type:"image/svg+xml"}]};const l=document.createElement('link');l.rel='manifest';l.href='data:application/manifest+json,'+encodeURIComponent(JSON.stringify(manifest));document.head.appendChild(l);})();
+  // SW only when hosted
+  (function(){if('serviceWorker' in navigator && location.protocol.startsWith('http')){const sw=`self.addEventListener('install',e=>{e.waitUntil(caches.open('usa-v1').then(c=>c.addAll(['./'])))});self.addEventListener('fetch',e=>{e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request)))})`;const u=URL.createObjectURL(new Blob([sw],{type:'text/javascript'}));navigator.serviceWorker.register(u).catch(()=>{});}})();
+
+  const $=s=>document.querySelector(s), fmt$=n=>new Intl.NumberFormat(undefined,{style:'currency',currency:'USD',maximumFractionDigits:2}).format(n||0);
+  const fmtPct=n=>(n*100).toFixed(2)+'%'; const num=v=>Number(String(v||'').replace(/[^0-9.]/g,''));
+  function parseOdds(x){if(!x)return NaN;let s=String(x).trim().replace(/[^\d\-\+]/g,'');if(!s)return NaN;if(/^\d/.test(s))s='+'+s;const n=Number(s);return Number.isFinite(n)&&n!==0?n:NaN}
+  const toDec=A=>A>0?1+A/100:1+100/Math.abs(A);
+  const adj=A=>1/Math.sqrt(1+(toDec(A)-1)); // odds adjustment
+  function bounce(el,txt,good=true){el.textContent=txt;el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash');if(good)el.classList.add('good')}
+
+  // Tabs
+  document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));t.classList.add('active');const id=t.dataset.tab;$('#advisor').hidden=id!=='advisor';$('#kelly').hidden=id!=='kelly'}));
+
+  // Advisor calc
+  $('#calcAdvisor').addEventListener('click',()=>{
+    const BR=num($('#bankroll').value), rPct=num($('#basePct').value), A=parseOdds($('#odds').value), conf=Number($('#confidence').value), err=$('#errAdvisor');
+    if(!(BR>0))return err.textContent='Enter a bankroll > 0.';
+    if(!(rPct>0))return err.textContent='Enter a base risk % (e.g., 1.0–1.5).';
+    if(!Number.isFinite(A))return err.textContent='Enter valid American odds (e.g., +150 or -120).';
+    err.textContent='';
+    const base=BR*(rPct/100), factor=adj(A), min=0.5*base, max=2.0*base;
+    let stake=base*factor*conf; stake=Math.max(min,Math.min(max,stake));
+    bounce($('#stakeOut'),fmt$(stake),true); $('#baseUnitOut').textContent=fmt$(base); $('#adjOut').textContent=factor.toFixed(3)+'×'; $('#confOut').textContent=conf.toFixed(2)+'×';
+    localStorage.setItem('usa_bankroll',$('#bankroll').value); localStorage.setItem('usa_basePct',$('#basePct').value); localStorage.setItem('usa_odds',$('#odds').value); localStorage.setItem('usa_conf',$('#confidence').value);
+    // show send button
+    $('#sendWrap').style.display='flex';
+    $('#sendToOdds').onclick=()=>{
+      localStorage.setItem('shared_odds',$('#odds').value);
+      localStorage.setItem('shared_wager',String(stake.toFixed(2)));
+      localStorage.setItem('advisor_url', location.href);
+      window.open('odds.html','_blank'); // if hosting both files together
+    };
+  });
+  $('#clearAdvisor').addEventListener('click',()=>{['bankroll','basePct','odds'].forEach(id=>$('#'+id).value='');$('#confidence').value='1.00';$('#errAdvisor').textContent='';bounce($('#stakeOut'),fmt$(0),true);$('#baseUnitOut').textContent='$0.00';$('#adjOut').textContent='–';$('#confOut').textContent='1.00×';localStorage.removeItem('usa_bankroll');localStorage.removeItem('usa_basePct');localStorage.removeItem('usa_odds');localStorage.removeItem('usa_conf');$('#sendWrap').style.display='none';});
+
+  // Kelly
+  $('#calcKelly').addEventListener('click',()=>{
+    const BR=num($('#kBankroll').value), A=parseOdds($('#kOdds').value), p=num($('#kWinPct').value)/100, k=num($('#kKellyPct').value)/100, err=$('#errKelly');
+    if(!(BR>0))return err.textContent='Enter a bankroll > 0.'; if(!Number.isFinite(A))return err.textContent='Enter valid odds.'; if(!(p>0&&p<1))return err.textContent='Win % must be 0–100.'; if(!(k>0&&k<=1))return err.textContent='Kelly % must be 1–100.';
+    err.textContent='';
+    const d=toDec(A), b=d-1, edge=b*p-(1-p); let f=edge/b; if(f<0)f=0;
+    const stake=BR*f*k;
+    $('#kellyFrac').textContent=(f*100).toFixed(2)+'%'; bounce($('#kellyStake'),fmt$(stake),stake>0); $('#kellyEdge').textContent=edge>=0?'Positive edge':'No edge'; $('#kellyDec').textContent=d.toFixed(3)+'×';
+    localStorage.setItem('usa_kBR',$('#kBankroll').value); localStorage.setItem('usa_kOdds',$('#kOdds').value); localStorage.setItem('usa_kWin',$('#kWinPct').value); localStorage.setItem('usa_kKelly',$('#kKellyPct').value);
+  });
+  $('#clearKelly').addEventListener('click',()=>{['kBankroll','kOdds','kWinPct','kKellyPct'].forEach(id=>$('#'+id).value='');$('#errKelly').textContent='';$('#kellyFrac').textContent='0.00%';$('#kellyStake').textContent='$0.00';$('#kellyEdge').textContent='–';$('#kellyDec').textContent='1.00×';['usa_kBR','usa_kOdds','usa_kWin','usa_kKelly'].forEach(localStorage.removeItem.bind(localStorage))});
+
+  // Reset all
+  $('#resetAll').addEventListener('click',()=>{if(!confirm('Reset all inputs and results?'))return;['bankroll','basePct','odds','kBankroll','kOdds','kWinPct','kKellyPct'].forEach(id=>$('#'+id).value='');$('#errAdvisor').textContent='';$('#errKelly').textContent='';['usa_bankroll','usa_basePct','usa_odds','usa_conf','usa_kBR','usa_kOdds','usa_kWin','usa_kKelly'].forEach(k=>localStorage.removeItem(k));$('#stakeOut').textContent='$0.00';$('#baseUnitOut').textContent='$0.00';$('#adjOut').textContent='–';$('#confOut').textContent='1.00×';$('#kellyFrac').textContent='0.00%';$('#kellyStake').textContent='$0.00';$('#kellyEdge').textContent='–';$('#kellyDec').textContent='1.00×';$('#sendWrap').style.display='none';});
+
+  // Restore
+  window.addEventListener('DOMContentLoaded',()=>{const set=(id,k)=>{const v=localStorage.getItem(k); if(v!==null)$('#'+id).value=v};set('bankroll','usa_bankroll');set('basePct','usa_basePct');set('odds','usa_odds');set('confidence','usa_conf');set('kBankroll','usa_kBR');set('kOdds','usa_kOdds');set('kWinPct','usa_kWin');set('kKellyPct','usa_kKelly');});
+</script>
+</body>
+</html>
